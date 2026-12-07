@@ -8,7 +8,7 @@ export type ViewMode = '3d' | 'heightmap' | 'split' | 'original';
 
 export type PaletteMode = 'grayscale' | 'terrain' | 'contours';
 
-export type MaterialFinish = 'clay' | 'aluminum' | 'wood' | 'elevation';
+export type MaterialFinish = 'clay' | 'aluminum' | 'elevation';
 
 export type ExportBitDepth = 16 | 8;
 

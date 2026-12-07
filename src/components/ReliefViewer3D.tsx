@@ -17,62 +17,11 @@ const Z_SCALE_OPTIONS: readonly ZScaleOption[] = [1, 2, 4];
 const MATERIAL_OPTIONS: ReadonlyArray<{ id: MaterialFinish; label: string }> = [
   { id: 'clay', label: 'Clay' },
   { id: 'aluminum', label: 'Aluminum' },
-  { id: 'wood', label: 'Wood' },
   { id: 'elevation', label: 'Elevation' },
 ];
 
 const BACKING_THICKNESS_MM = 2.0;
 const MAX_GRID_SEGMENTS = 240;
-
-/**
- * Generates a tileable warm walnut wood-grain CanvasTexture for the Wood material finish.
- */
-function createWoodGrainTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    ctx.fillStyle = '#9c6b43';
-    ctx.fillRect(0, 0, size, size);
-
-    for (let y = 0; y < size; y++) {
-      const wave =
-        Math.sin(y * 0.14) * 0.5 +
-        Math.sin(y * 0.37 + 1.3) * 0.3 +
-        Math.sin(y * 0.91 + 0.4) * 0.2;
-      const shade = Math.round(wave * 18);
-      const r = Math.max(40, Math.min(220, 152 + shade));
-      const g = Math.max(25, Math.min(180, 102 + Math.round(shade * 0.72)));
-      const b = Math.max(15, Math.min(140, 62 + Math.round(shade * 0.45)));
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(0, y, size, 1);
-    }
-
-    // Subtle fine longitudinal grain streaks
-    ctx.globalAlpha = 0.14;
-    for (let i = 0; i < 140; i++) {
-      const y = (i * 19) % size;
-      const x = (i * 53) % size;
-      const len = 36 + (i % 7) * 14;
-      ctx.fillStyle = i % 2 === 0 ? '#4a2b16' : '#c99364';
-      ctx.fillRect(x, y, len, 1);
-      if (x + len > size) {
-        ctx.fillRect(0, y, x + len - size, 1);
-      }
-    }
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(2, 2);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 /**
  * Samples a Float32Array image grid using bilinear interpolation.
@@ -361,8 +310,7 @@ function buildReliefPlaqueGeometry(
 
 function configureMaterial(
   material: THREE.MeshStandardMaterial,
-  finish: MaterialFinish,
-  woodTexture: THREE.CanvasTexture | null
+  finish: MaterialFinish
 ) {
   material.map = null;
   material.vertexColors = false;
@@ -377,12 +325,6 @@ function configureMaterial(
       material.color.setHex(0xcad5e0);
       material.roughness = 0.28;
       material.metalness = 0.86;
-      break;
-    case 'wood':
-      material.color.setHex(0xffffff);
-      material.map = woodTexture;
-      material.roughness = 0.65;
-      material.metalness = 0.03;
       break;
     case 'elevation':
       material.color.setHex(0xffffff);
@@ -411,7 +353,6 @@ export function ReliefViewer3D({ result, isProcessing = false }: ReliefViewer3DP
   const meshRef = useRef<THREE.Mesh | null>(null);
   const shadowPlaneRef = useRef<THREE.Mesh | null>(null);
   const materialRef = useRef<THREE.MeshStandardMaterial | null>(null);
-  const woodTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
   const lastFittedDimsRef = useRef<string | null>(null);
 
@@ -504,11 +445,8 @@ export function ReliefViewer3D({ result, isProcessing = false }: ReliefViewer3DP
     rimLight.position.set(-90, 65, -90);
     scene.add(rimLight);
 
-    const woodTex = createWoodGrainTexture();
-    woodTextureRef.current = woodTex;
-
     const material = new THREE.MeshStandardMaterial();
-    configureMaterial(material, 'clay', woodTex);
+    configureMaterial(material, 'clay');
     materialRef.current = material;
 
     const plaqueMesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
@@ -553,7 +491,6 @@ export function ReliefViewer3D({ result, isProcessing = false }: ReliefViewer3DP
       controls.dispose();
       plaqueMesh.geometry.dispose();
       material.dispose();
-      woodTex.dispose();
       shadowPlaneGeo.dispose();
       shadowPlaneMat.dispose();
       renderer.dispose();
@@ -566,7 +503,6 @@ export function ReliefViewer3D({ result, isProcessing = false }: ReliefViewer3DP
       controlsRef.current = null;
       meshRef.current = null;
       materialRef.current = null;
-      woodTextureRef.current = null;
       keyLightRef.current = null;
       shadowPlaneRef.current = null;
     };
@@ -622,7 +558,7 @@ export function ReliefViewer3D({ result, isProcessing = false }: ReliefViewer3DP
   useEffect(() => {
     const material = materialRef.current;
     if (!material) return;
-    configureMaterial(material, finish, woodTextureRef.current);
+    configureMaterial(material, finish);
   }, [finish]);
 
   // Update raking directional light position from azimuth angle
