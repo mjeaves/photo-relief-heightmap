@@ -193,20 +193,40 @@ export function computeReliefHeightmap(
       safeWidth,
       safeHeight
     );
-    const aiNorm = normalizePercentile(resampled, 0.01, 0.99);
-    const { macroNorm, detail } = buildSculpturalField(
-      features,
-      safeWidth,
-      safeHeight,
-      params.detailStrength
-    );
+    // Preserve top 0.1% closest protrusions (e.g. snout/nose tip) without flat clipping
+    const aiNorm = normalizePercentile(resampled, 0.01, 0.999);
     const aiWeight = clamp01(params.aiBlendWeight);
-    const detailWeight = clamp(params.detailStrength, 0, 2) * 0.7;
+    const macroNorm =
+      aiWeight < 0.999
+        ? buildSculpturalField(
+            features,
+            safeWidth,
+            safeHeight,
+            params.detailStrength
+          ).macroNorm
+        : null;
+
+    // Monotonic foreground emphasis: compresses distant background while keeping closer features highest
+    const fgFocus = clamp(
+      Number.isFinite(params.foregroundFocus) ? params.foregroundFocus : 0.25,
+      0,
+      1
+    );
+    const fgPower = 1 + fgFocus * 1.4;
+
+    // Albedo-safe micro-detail: tight high-pass captures fur/texture without sinking dark features
+    const fineSigma = Math.max(0.8, Math.min(safeWidth, safeHeight) * 0.0045);
+    const fineBlur = gaussianBlurFloat(features.luminance, safeWidth, safeHeight, fineSigma);
+    const microAmp = clamp(params.detailStrength, 0, 2) * 0.055;
 
     field = new Float32Array(pixelCount);
     for (let i = 0; i < pixelCount; i++) {
-      const base = aiWeight * aiNorm[i] + (1 - aiWeight) * macroNorm[i];
-      field[i] = clamp01(base + detailWeight * detail[i]);
+      const aiShaped = Math.pow(aiNorm[i], fgPower);
+      const base = macroNorm
+        ? aiWeight * aiShaped + (1 - aiWeight) * macroNorm[i]
+        : aiShaped;
+      const rawMicro = features.luminance[i] - fineBlur[i];
+      field[i] = clamp01(base + microAmp * Math.tanh(rawMicro * 4.0));
     }
   } else {
     // 'sculptural' or fallback from 'ai-depth' when neuralDepth is null

@@ -246,7 +246,7 @@ export function useReliefProcessor(params: ReliefParams): UseReliefProcessorRetu
         setNeuralDepth(msg.depth);
         neuralSourceVersionRef.current = sourceVersionRef.current;
         setNeuralStatus('ready');
-        setNeuralProgress(1);
+        setNeuralProgress(100);
         setNeuralMessage(`AI depth ready (${msg.depth.backend.toUpperCase()})`);
       } else if (msg.type === 'error') {
         setNeuralStatus('error');

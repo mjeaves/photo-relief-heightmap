@@ -49,9 +49,21 @@ const DEPTH_MODES: ReadonlyArray<{
   label: string;
   hint: string;
 }> = [
-  { id: 'sculptural', label: 'Sculptural', hint: 'Multi-scale bas-relief' },
-  { id: 'luminance', label: 'Luminance', hint: 'Direct brightness height' },
-  { id: 'ai-depth', label: 'AI Depth', hint: 'Neural Depth Anything v2' },
+  {
+    id: 'ai-depth',
+    label: 'AI 3D Depth',
+    hint: 'True 3D distance — closest features highest',
+  },
+  {
+    id: 'sculptural',
+    label: 'Sculptural',
+    hint: 'Brightness-based (sinks dark areas)',
+  },
+  {
+    id: 'luminance',
+    label: 'Luminance',
+    hint: 'Direct grayscale brightness',
+  },
 ];
 
 const EXPORT_RESOLUTIONS: ReadonlyArray<{
@@ -458,7 +470,7 @@ export function ControlSidebar({
           </div>
 
           {/* Neural Depth Status Banner */}
-          {params.depthMode === 'ai-depth' && (
+          {params.depthMode === 'ai-depth' ? (
             <div className="rounded-md bg-[#0d1117] border border-slate-800 p-2 text-[11px] space-y-1.5">
               {(neuralStatus === 'downloading' ||
                 neuralStatus === 'inferring') && (
@@ -513,22 +525,43 @@ export function ControlSidebar({
                   </span>
                 </div>
               )}
+
+              <p className="text-[10px] text-slate-400 leading-snug">
+                Closest features (like a nose/snout) stay highest regardless of dark color.
+              </p>
             </div>
+          ) : (
+            <p className="text-[10px] text-slate-400 leading-snug">
+              Brightness mode: dark features sink inward. Use AI 3D Depth for photos.
+            </p>
           )}
         </div>
 
         {/* Sculpting Sliders */}
         <div className="space-y-3">
           {params.depthMode === 'ai-depth' && (
-            <SliderRow
-              label="AI Depth Blend"
-              value={params.aiBlendWeight}
-              min={0}
-              max={1}
-              step={0.05}
-              display={`${Math.round(params.aiBlendWeight * 100)}%`}
-              onChange={(v) => onParamsChange({ ...params, aiBlendWeight: v })}
-            />
+            <>
+              <SliderRow
+                label="Foreground Focus"
+                value={params.foregroundFocus}
+                min={0}
+                max={1}
+                step={0.05}
+                display={`${Math.round(params.foregroundFocus * 100)}%`}
+                onChange={(v) =>
+                  onParamsChange({ ...params, foregroundFocus: v })
+                }
+              />
+              <SliderRow
+                label="AI Depth Blend"
+                value={params.aiBlendWeight}
+                min={0}
+                max={1}
+                step={0.05}
+                display={`${Math.round(params.aiBlendWeight * 100)}%`}
+                onChange={(v) => onParamsChange({ ...params, aiBlendWeight: v })}
+              />
+            </>
           )}
 
           <SliderRow

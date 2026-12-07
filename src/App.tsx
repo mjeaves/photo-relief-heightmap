@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Image as ImageIcon, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Image as ImageIcon, Loader2, X } from 'lucide-react';
 import {
   createDefaultReliefParams,
   type ExportBitDepth,
@@ -213,6 +213,47 @@ export default function App() {
             >
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
               <span className="truncate">{error}</span>
+            </div>
+          )}
+
+          {params.depthMode === 'ai-depth' &&
+            (neuralStatus === 'downloading' || neuralStatus === 'inferring') && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-xs sm:max-w-sm w-[calc(100%-2rem)] rounded-lg bg-[#161b22]/95 border border-cyan-500/40 px-3 py-2 text-xs shadow-xl backdrop-blur-md space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-cyan-300">
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span className="truncate">
+                      Estimating 3D depth (closest = highest)…
+                    </span>
+                  </span>
+                  <span className="font-mono-num shrink-0">
+                    {Math.round(neuralProgress)}%
+                  </span>
+                </div>
+                <div className="h-1 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-cyan-400 transition-all duration-200"
+                    style={{
+                      width: `${Math.max(4, Math.min(100, neuralProgress))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+          {params.depthMode === 'ai-depth' && neuralStatus === 'error' && (
+            <div
+              role="status"
+              className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-sm w-[calc(100%-2rem)] flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-950/90 border border-amber-500/40 text-amber-200 text-[11px] shadow-lg backdrop-blur-sm"
+            >
+              <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">
+                AI 3D Depth unavailable — using Sculptural fallback
+              </span>
             </div>
           )}
 

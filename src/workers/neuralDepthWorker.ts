@@ -89,12 +89,20 @@ async function loadDepthPipeline(
   initPromise = (async () => {
     env.allowLocalModels = false;
 
+    const onnxWasm = env.backends?.onnx?.wasm;
+    if (onnxWasm) {
+      onnxWasm.numThreads = self.crossOriginIsolated
+        ? Math.min(4, self.navigator?.hardwareConcurrency || 2)
+        : 1;
+      onnxWasm.proxy = false;
+    }
+
     const progressCallback = (info: ProgressPayload) => {
       const pct =
         typeof info.progress === 'number' && Number.isFinite(info.progress)
-          ? Math.max(0, Math.min(1, info.progress / 100))
+          ? Math.max(0, Math.min(100, info.progress))
           : info.loaded && info.total
-            ? Math.max(0, Math.min(1, info.loaded / info.total))
+            ? Math.max(0, Math.min(100, (info.loaded / info.total) * 100))
             : 0;
       const fileLabel = info.file ? ` (${info.file.split('/').pop()})` : '';
       postStatus(
@@ -105,32 +113,48 @@ async function loadDepthPipeline(
       );
     };
 
-    const tryCreate = async (device: 'webgpu' | 'wasm') => {
-      const instance = await pipeline('depth-estimation', MODEL_ID, {
+    const tryCreate = async (
+      device: 'webgpu' | 'wasm',
+      dtype?: 'fp16' | 'q8'
+    ) => {
+      const options: Record<string, unknown> = {
         device,
         progress_callback: progressCallback,
-      });
+      };
+      if (dtype) {
+        options.dtype = dtype;
+      }
+      const instance = await pipeline('depth-estimation', MODEL_ID, options);
       return instance as unknown as DepthEstimationPipeline;
     };
 
     const webgpuAvailable = await hasWebGpuSupport();
     if (webgpuAvailable) {
-      try {
-        postStatus(jobId, 'downloading', 0.05, 'Initializing WebGPU depth model...');
-        const estimator = await tryCreate('webgpu');
-        cachedEstimator = estimator;
-        cachedBackend = 'webgpu';
-        return { estimator, backend: 'webgpu' as const };
-      } catch {
-        // Fallback to WASM if WebGPU model initialization fails
+      postStatus(jobId, 'downloading', 5, 'Initializing WebGPU depth model...');
+      for (const dtype of ['fp16', undefined] as const) {
+        try {
+          const estimator = await tryCreate('webgpu', dtype);
+          cachedEstimator = estimator;
+          cachedBackend = 'webgpu';
+          return { estimator, backend: 'webgpu' as const };
+        } catch {
+          // Try next WebGPU dtype or fallback to WASM
+        }
       }
     }
 
-    postStatus(jobId, 'downloading', 0.05, 'Initializing WASM depth model...');
-    const estimator = await tryCreate('wasm');
-    cachedEstimator = estimator;
-    cachedBackend = 'wasm';
-    return { estimator, backend: 'wasm' as const };
+    postStatus(jobId, 'downloading', 5, 'Initializing WASM depth model...');
+    try {
+      const estimator = await tryCreate('wasm', 'q8');
+      cachedEstimator = estimator;
+      cachedBackend = 'wasm';
+      return { estimator, backend: 'wasm' as const };
+    } catch {
+      const estimator = await tryCreate('wasm');
+      cachedEstimator = estimator;
+      cachedBackend = 'wasm';
+      return { estimator, backend: 'wasm' as const };
+    }
   })();
 
   try {
@@ -180,7 +204,7 @@ ctx.onmessage = async (event: MessageEvent<NeuralWorkerRequest>) => {
     postStatus(
       jobId,
       'inferring',
-      0.92,
+      92,
       `Estimating AI depth (${backend.toUpperCase()})...`
     );
 
@@ -200,7 +224,7 @@ ctx.onmessage = async (event: MessageEvent<NeuralWorkerRequest>) => {
       backend,
     };
 
-    postStatus(jobId, 'ready', 1, `AI depth ready (${backend.toUpperCase()})`);
+    postStatus(jobId, 'ready', 100, `AI depth ready (${backend.toUpperCase()})`);
     ctx.postMessage({ type: 'result', jobId, depth }, [depth.data.buffer]);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

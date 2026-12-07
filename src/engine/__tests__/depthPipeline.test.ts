@@ -227,4 +227,61 @@ describe('computeReliefHeightmap', () => {
     expect(aiBlended.stats.peakMm).toBeLessThanOrEqual(DEFAULT_MAX_HEIGHT_MM);
     expect(aiBlended.heightMm[width - 1]).toBeGreaterThan(aiBlended.heightMm[0]);
   });
+
+  it('keeps a dark closer nose/snout higher than a bright face and background in ai-depth mode', () => {
+    const width = 64;
+    const height = 64;
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    const neuralData = new Float32Array(width * height);
+    const cx = 32;
+    const cy = 32;
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        const p = idx * 4;
+        const dist = Math.hypot(x - cx, y - cy);
+
+        let rgb = 245; // bright background
+        let depth = 0.15;
+        if (dist <= 8) {
+          rgb = 12; // pitch-black dog nose in foreground
+          depth = 0.98;
+        } else if (dist <= 22) {
+          rgb = 235; // bright face surrounding the nose
+          depth = 0.7;
+        }
+
+        rgba[p] = rgb;
+        rgba[p + 1] = rgb;
+        rgba[p + 2] = rgb;
+        rgba[p + 3] = 255;
+        neuralData[idx] = depth;
+      }
+    }
+
+    const neuralBuffer: NeuralDepthBuffer = {
+      width,
+      height,
+      backend: 'wasm',
+      data: neuralData,
+    };
+
+    const result = computeReliefHeightmap(
+      rgba,
+      width,
+      height,
+      createDefaultReliefParams(),
+      neuralBuffer
+    );
+
+    const noseCenter = result.heightMm[cy * width + cx];
+    const facePixel = result.heightMm[cy * width + (cx + 15)];
+    const backgroundPixel = result.heightMm[2 * width + 2];
+
+    expect(result.stats.peakMm).toBeLessThanOrEqual(DEFAULT_MAX_HEIGHT_MM);
+    expect(noseCenter).toBeGreaterThan(1.75);
+    expect(noseCenter).toBeGreaterThan(facePixel + 0.3);
+    expect(facePixel).toBeGreaterThan(backgroundPixel + 0.4);
+  });
 });

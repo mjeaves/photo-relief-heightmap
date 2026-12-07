@@ -41,6 +41,7 @@ export interface ReliefParams {
   borderBevelPx: number;
   invert: boolean;
   aiBlendWeight: number;
+  foregroundFocus: number;
 }
 
 export interface ReliefStats {
@@ -91,17 +92,18 @@ export function getEffectiveMaxHeightMm(
 
 export function createDefaultReliefParams(): ReliefParams {
   return {
-    depthMode: 'sculptural',
+    depthMode: 'ai-depth',
     maxHeightMm: DEFAULT_MAX_HEIGHT_MM,
     allowHeightOverride: false,
     baseFloorMm: 0.0,
     physicalWidthMm: 100,
-    detailStrength: 0.45,
-    smoothing: 0.2,
+    detailStrength: 0.35,
+    smoothing: 0.15,
     contrast: 1.05,
     gamma: 1.0,
     borderBevelPx: 0,
     invert: false,
-    aiBlendWeight: 0.8,
+    aiBlendWeight: 1.0,
+    foregroundFocus: 0.25,
   };
 }
