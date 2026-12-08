@@ -1,4 +1,4 @@
-import { clamp01 } from '../engine/mathUtils';
+import { clamp01, resampleBilinear } from '../engine/mathUtils';
 import type { DepthMode, ExportBitDepth, ReliefResult } from '../types/relief';
 
 export interface PngExportOptions {
@@ -261,30 +261,60 @@ export function downloadBlob(blob: Blob, filename: string): void {
   }, 1000);
 }
 
+export async function encodeExactSizeHeightmapPng(
+  result: ReliefResult,
+  bitDepth: ExportBitDepth,
+  depthMode: DepthMode,
+  targetWidth?: number,
+  targetHeight?: number
+): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  const outWidth = Math.max(1, Math.floor(targetWidth ?? result.width));
+  const outHeight = Math.max(1, Math.floor(targetHeight ?? result.height));
+  const buffer =
+    outWidth === result.width && outHeight === result.height
+      ? result.heightNormalized
+      : resampleBilinear(
+          result.heightNormalized,
+          result.width,
+          result.height,
+          outWidth,
+          outHeight
+        );
+  const physicalHeightMm = result.stats.physicalWidthMm * (outHeight / outWidth);
+
+  const bytes = await encodeGrayscaleHeightmapPng(buffer, outWidth, outHeight, {
+    bitDepth,
+    effectiveMaxHeightMm: result.stats.effectiveMaxHeightMm,
+    minHeightMm: result.stats.minMm,
+    physicalWidthMm: result.stats.physicalWidthMm,
+    physicalHeightMm,
+    depthMode,
+  });
+
+  return { bytes, width: outWidth, height: outHeight };
+}
+
 export async function downloadHeightmapPng(
   result: ReliefResult,
   sourceName: string,
   bitDepth: ExportBitDepth,
-  depthMode: DepthMode
+  depthMode: DepthMode,
+  targetDimensions?: { width: number; height: number }
 ): Promise<string> {
   const filename = buildHeightmapFilename(
     sourceName,
     result.stats.effectiveMaxHeightMm,
     bitDepth
   );
-  const blob = await createHeightmapPngBlob(
-    result.heightNormalized,
-    result.width,
-    result.height,
-    {
-      bitDepth,
-      effectiveMaxHeightMm: result.stats.effectiveMaxHeightMm,
-      minHeightMm: result.stats.minMm,
-      physicalWidthMm: result.stats.physicalWidthMm,
-      physicalHeightMm: result.stats.physicalHeightMm,
-      depthMode,
-    }
+  const { bytes } = await encodeExactSizeHeightmapPng(
+    result,
+    bitDepth,
+    depthMode,
+    targetDimensions?.width,
+    targetDimensions?.height
   );
-  downloadBlob(blob, filename);
+  const copy = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(copy).set(bytes);
+  downloadBlob(new Blob([copy], { type: 'image/png' }), filename);
   return filename;
 }

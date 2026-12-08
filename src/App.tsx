@@ -3,7 +3,6 @@ import { AlertCircle, CheckCircle2, Image as ImageIcon, Loader2, X } from 'lucid
 import {
   createDefaultReliefParams,
   type ExportBitDepth,
-  type ExportResolution,
   type PaletteMode,
   type ReliefParams,
   type SourceImageData,
@@ -67,7 +66,7 @@ function OriginalImageViewport({
         />
       </div>
       <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-[#161b22]/90 border border-slate-800 text-[11px] text-slate-300 font-mono-num backdrop-blur-sm">
-        Original · {source.width} × {source.height} px
+        Original · {source.originalWidth} × {source.originalHeight} px
       </div>
     </div>
   );
@@ -80,8 +79,6 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('3d');
   const [palette, setPalette] = useState<PaletteMode>('grayscale');
   const [bitDepth, setBitDepth] = useState<ExportBitDepth>(16);
-  const [exportResolution, setExportResolution] =
-    useState<ExportResolution>('source');
   const [isDragging, setIsDragging] = useState(false);
   const [exportToast, setExportToast] = useState<ExportToast | null>(null);
   const dragCounterRef = useRef(0);
@@ -102,11 +99,11 @@ export default function App() {
   } = useReliefProcessor(params);
 
   const handleDownloadPng = useCallback(async () => {
-    const exported = await exportHeightmapPng(bitDepth, exportResolution);
+    const exported = await exportHeightmapPng(bitDepth);
     if (exported) {
       setExportToast(exported);
     }
-  }, [bitDepth, exportHeightmapPng, exportResolution]);
+  }, [bitDepth, exportHeightmapPng]);
 
   // Auto-dismiss export confirmation toast
   useEffect(() => {
@@ -308,8 +305,6 @@ export default function App() {
           result={result}
           bitDepth={bitDepth}
           onBitDepthChange={setBitDepth}
-          exportResolution={exportResolution}
-          onExportResolutionChange={setExportResolution}
           onDownloadPng={handleDownloadPng}
           isExporting={isExporting}
           neuralStatus={neuralStatus}

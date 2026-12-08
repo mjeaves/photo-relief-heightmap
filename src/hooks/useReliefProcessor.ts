@@ -3,7 +3,6 @@ import { computeReliefHeightmap } from '../engine/depthPipeline';
 import { resampleRgbaBilinear } from '../engine/mathUtils';
 import type {
   ExportBitDepth,
-  ExportResolution,
   NeuralDepthBuffer,
   NeuralDepthStatus,
   ReliefParams,
@@ -44,10 +43,7 @@ export interface UseReliefProcessorReturn {
   error: string | null;
   loadImageFile: (file: File) => Promise<void>;
   loadSample: (sampleId: string) => void;
-  exportHeightmapPng: (
-    bitDepth: ExportBitDepth,
-    resolution: ExportResolution
-  ) => Promise<ExportReceipt | null>;
+  exportHeightmapPng: (bitDepth: ExportBitDepth) => Promise<ExportReceipt | null>;
 }
 
 function fitDimensions(
@@ -81,6 +77,8 @@ function resizeRgba(
 
 function buildSourceData(
   name: string,
+  originalWidth: number,
+  originalHeight: number,
   width: number,
   height: number,
   rgba: Uint8ClampedArray
@@ -89,6 +87,8 @@ function buildSourceData(
   const previewRgba = resizeRgba(rgba, width, height, preview.width, preview.height);
   return {
     name,
+    originalWidth,
+    originalHeight,
     width,
     height,
     rgba,
@@ -100,11 +100,19 @@ function buildSourceData(
 
 async function decodeImageFile(
   file: File
-): Promise<{ width: number; height: number; rgba: Uint8ClampedArray }> {
+): Promise<{
+  originalWidth: number;
+  originalHeight: number;
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray;
+}> {
   if (typeof createImageBitmap === 'function') {
     const bitmap = await createImageBitmap(file);
     try {
-      const target = fitDimensions(bitmap.width, bitmap.height, SOURCE_MAX_DIM);
+      const originalWidth = bitmap.width;
+      const originalHeight = bitmap.height;
+      const target = fitDimensions(originalWidth, originalHeight, SOURCE_MAX_DIM);
       const canvas = document.createElement('canvas');
       canvas.width = target.width;
       canvas.height = target.height;
@@ -115,6 +123,8 @@ async function decodeImageFile(
       ctx.drawImage(bitmap, 0, 0, target.width, target.height);
       const imgData = ctx.getImageData(0, 0, target.width, target.height);
       return {
+        originalWidth,
+        originalHeight,
         width: target.width,
         height: target.height,
         rgba: new Uint8ClampedArray(imgData.data),
@@ -132,7 +142,9 @@ async function decodeImageFile(
       el.onerror = () => reject(new Error('Failed to decode image file.'));
       el.src = objectUrl;
     });
-    const target = fitDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height, SOURCE_MAX_DIM);
+    const originalWidth = img.naturalWidth || img.width;
+    const originalHeight = img.naturalHeight || img.height;
+    const target = fitDimensions(originalWidth, originalHeight, SOURCE_MAX_DIM);
     const canvas = document.createElement('canvas');
     canvas.width = target.width;
     canvas.height = target.height;
@@ -143,6 +155,8 @@ async function decodeImageFile(
     ctx.drawImage(img, 0, 0, target.width, target.height);
     const imgData = ctx.getImageData(0, 0, target.width, target.height);
     return {
+      originalWidth,
+      originalHeight,
       width: target.width,
       height: target.height,
       rgba: new Uint8ClampedArray(imgData.data),
@@ -291,7 +305,16 @@ export function useReliefProcessor(params: ReliefParams): UseReliefProcessorRetu
       setNeuralMessage('');
       setError(null);
       setActiveSampleId(sample.id);
-      setSource(buildSourceData(sample.label, buffer.width, buffer.height, buffer.rgba));
+      setSource(
+        buildSourceData(
+          sample.label,
+          buffer.width,
+          buffer.height,
+          buffer.width,
+          buffer.height,
+          buffer.rgba
+        )
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -309,7 +332,16 @@ export function useReliefProcessor(params: ReliefParams): UseReliefProcessorRetu
       setNeuralProgress(0);
       setNeuralMessage('');
       setActiveSampleId(null);
-      setSource(buildSourceData(file.name, decoded.width, decoded.height, decoded.rgba));
+      setSource(
+        buildSourceData(
+          file.name,
+          decoded.originalWidth,
+          decoded.originalHeight,
+          decoded.width,
+          decoded.height,
+          decoded.rgba
+        )
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -393,29 +425,13 @@ export function useReliefProcessor(params: ReliefParams): UseReliefProcessorRetu
   }, [source, params, neuralDepth, ensureReliefWorker]);
 
   const exportHeightmapPng = useCallback(
-    async (
-      bitDepth: ExportBitDepth,
-      resolution: ExportResolution
-    ): Promise<ExportReceipt | null> => {
+    async (bitDepth: ExportBitDepth): Promise<ExportReceipt | null> => {
       if (!source) return null;
 
       setIsExporting(true);
       setError(null);
 
       try {
-        const targetDims =
-          resolution === 'source'
-            ? { width: source.width, height: source.height }
-            : fitDimensions(source.width, source.height, resolution);
-
-        const exportRgba = resizeRgba(
-          source.rgba,
-          source.width,
-          source.height,
-          targetDims.width,
-          targetDims.height
-        );
-
         const activeNeuralDepth =
           neuralSourceVersionRef.current === sourceVersionRef.current ? neuralDepth : null;
 
@@ -428,9 +444,9 @@ export function useReliefProcessor(params: ReliefParams): UseReliefProcessorRetu
             exportCallbacksRef.current.set(jobId, { resolve, reject });
             const req: ReliefWorkerRequest = {
               jobId,
-              rgba: exportRgba,
-              width: targetDims.width,
-              height: targetDims.height,
+              rgba: source.rgba,
+              width: source.width,
+              height: source.height,
               params,
               neuralDepth: activeNeuralDepth,
             };
@@ -438,9 +454,9 @@ export function useReliefProcessor(params: ReliefParams): UseReliefProcessorRetu
           });
         } else {
           exportResult = computeReliefHeightmap(
-            exportRgba,
-            targetDims.width,
-            targetDims.height,
+            source.rgba,
+            source.width,
+            source.height,
             params,
             activeNeuralDepth
           );
@@ -450,13 +466,14 @@ export function useReliefProcessor(params: ReliefParams): UseReliefProcessorRetu
           exportResult,
           source.name,
           bitDepth,
-          params.depthMode
+          params.depthMode,
+          { width: source.originalWidth, height: source.originalHeight }
         );
 
         return {
           filename,
-          width: exportResult.width,
-          height: exportResult.height,
+          width: source.originalWidth,
+          height: source.originalHeight,
           maxHeightMm: exportResult.stats.effectiveMaxHeightMm,
           bitDepth,
         };

@@ -12,8 +12,6 @@ export type MaterialFinish = 'clay' | 'aluminum' | 'elevation';
 
 export type ExportBitDepth = 16 | 8;
 
-export type ExportResolution = 'source' | 1024 | 2048;
-
 export type NeuralDepthStatus =
   | 'idle'
   | 'downloading'
@@ -66,6 +64,8 @@ export interface ReliefResult {
 
 export interface SourceImageData {
   name: string;
+  originalWidth: number;
+  originalHeight: number;
   width: number;
   height: number;
   rgba: Uint8ClampedArray;

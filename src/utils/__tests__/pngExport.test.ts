@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildHeightmapFilename,
   crc32,
+  encodeExactSizeHeightmapPng,
   encodeGrayscaleHeightmapPng,
 } from '../pngExport';
+import type { ReliefResult } from '../../types/relief';
 
 interface ParsedChunk {
   type: string;
@@ -190,5 +192,62 @@ describe('pngExport', () => {
     expect(buildHeightmapFilename('My Photo (1).jpg', 8.5, 8)).toBe(
       'my-photo-1_heightmap_8.5mm_8bit.png'
     );
+  });
+
+  it('exports PNG with exact uploaded WxH dimensions via encodeExactSizeHeightmapPng', async () => {
+    const procW = 64;
+    const procH = 48;
+    const uploadW = 96;
+    const uploadH = 72;
+    const heightNormalized = new Float32Array(procW * procH);
+    for (let i = 0; i < heightNormalized.length; i++) {
+      heightNormalized[i] = (i % procW) / (procW - 1);
+    }
+
+    const mockResult: ReliefResult = {
+      width: procW,
+      height: procH,
+      sourceRgba: new Uint8ClampedArray(procW * procH * 4),
+      heightNormalized,
+      heightMm: new Float32Array(procW * procH),
+      histogram: new Array(32).fill(0),
+      stats: {
+        minMm: 0,
+        meanMm: 1,
+        peakMm: 2,
+        effectiveMaxHeightMm: 2.0,
+        physicalWidthMm: 100,
+        physicalHeightMm: 75,
+        computeMs: 1,
+      },
+    };
+
+    const { bytes, width, height } = await encodeExactSizeHeightmapPng(
+      mockResult,
+      16,
+      'ai-depth',
+      uploadW,
+      uploadH
+    );
+
+    expect(width).toBe(uploadW);
+    expect(height).toBe(uploadH);
+
+    const chunks = parsePngChunks(bytes);
+    for (const chunk of chunks) {
+      expect(chunk.crc).toBe(chunk.computedCrc);
+    }
+    const ihdr = chunks[0];
+    const ihdrView = new DataView(ihdr.data.buffer, ihdr.data.byteOffset, ihdr.data.byteLength);
+    expect(ihdrView.getUint32(0, false)).toBe(uploadW);
+    expect(ihdrView.getUint32(4, false)).toBe(uploadH);
+    expect(ihdr.data[8]).toBe(16);
+    expect(ihdr.data[9]).toBe(0);
+
+    const phys = chunks.find((c) => c.type === 'pHYs');
+    expect(phys).toBeDefined();
+    const physView = new DataView(phys!.data.buffer, phys!.data.byteOffset, phys!.data.byteLength);
+    expect(physView.getUint32(0, false)).toBe(960); // 96 px / 0.1m
+    expect(physView.getUint32(4, false)).toBe(960); // 72 px / 0.075m
   });
 });

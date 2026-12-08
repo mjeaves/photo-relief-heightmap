@@ -19,7 +19,6 @@ import {
   getEffectiveMaxHeightMm,
   type DepthMode,
   type ExportBitDepth,
-  type ExportResolution,
   type NeuralDepthStatus,
   type ReliefParams,
   type ReliefResult,
@@ -35,8 +34,6 @@ export interface ControlSidebarProps {
   result: ReliefResult | null;
   bitDepth: ExportBitDepth;
   onBitDepthChange: (depth: ExportBitDepth) => void;
-  exportResolution: ExportResolution;
-  onExportResolutionChange: (res: ExportResolution) => void;
   onDownloadPng: () => void;
   isExporting: boolean;
   neuralStatus: NeuralDepthStatus;
@@ -66,36 +63,6 @@ const DEPTH_MODES: ReadonlyArray<{
   },
 ];
 
-const EXPORT_RESOLUTIONS: ReadonlyArray<{
-  id: ExportResolution;
-  label: string;
-}> = [
-  { id: 'source', label: 'Match Source' },
-  { id: 1024, label: '1024 px' },
-  { id: 2048, label: '2048 px' },
-];
-
-function computeExportDimensions(
-  source: SourceImageData | null,
-  resolution: ExportResolution
-): { width: number; height: number } | null {
-  if (!source) return null;
-  if (resolution === 'source') {
-    return { width: source.width, height: source.height };
-  }
-  const longEdge = resolution;
-  if (source.width >= source.height) {
-    return {
-      width: longEdge,
-      height: Math.max(1, Math.round(longEdge * (source.height / source.width))),
-    };
-  }
-  return {
-    width: Math.max(1, Math.round(longEdge * (source.width / source.height))),
-    height: longEdge,
-  };
-}
-
 export function ControlSidebar({
   params,
   onParamsChange,
@@ -103,8 +70,6 @@ export function ControlSidebar({
   result,
   bitDepth,
   onBitDepthChange,
-  exportResolution,
-  onExportResolutionChange,
   onDownloadPng,
   isExporting,
   neuralStatus,
@@ -208,13 +173,15 @@ export function ControlSidebar({
     setWidthInput(String(clamped));
   };
 
-  const physicalHeightMm = result
-    ? result.stats.physicalHeightMm
-    : source
-      ? params.physicalWidthMm * (source.height / Math.max(1, source.width))
+  const physicalHeightMm = source
+    ? params.physicalWidthMm * (source.originalHeight / Math.max(1, source.originalWidth))
+    : result
+      ? result.stats.physicalHeightMm
       : params.physicalWidthMm * 0.6875;
 
-  const exportDims = computeExportDimensions(source, exportResolution);
+  const exportDims = source
+    ? { width: source.originalWidth, height: source.originalHeight }
+    : null;
   const exportDpi = exportDims
     ? Math.round((exportDims.width / params.physicalWidthMm) * 25.4)
     : null;
@@ -667,37 +634,21 @@ export function ControlSidebar({
           </div>
         </div>
 
-        {/* Export Resolution Selector */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-medium text-slate-400">
-              Export Resolution
-            </span>
-            {exportDims && (
-              <span className="font-mono-num text-slate-300">
+        {/* Output Dimensions (1:1 with uploaded image) */}
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0d1117] border border-slate-800 px-2.5 py-2 text-[11px]">
+          <span className="font-medium text-slate-400">Output Dimensions</span>
+          {exportDims ? (
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono-num text-slate-200">
                 {exportDims.width} × {exportDims.height} px
               </span>
-            )}
-          </div>
-          <div className="grid grid-cols-3 gap-1 bg-[#0d1117] p-1 rounded-lg border border-slate-800">
-            {EXPORT_RESOLUTIONS.map((opt) => {
-              const active = exportResolution === opt.id;
-              return (
-                <button
-                  key={String(opt.id)}
-                  type="button"
-                  onClick={() => onExportResolutionChange(opt.id)}
-                  className={`py-1 px-1.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-slate-800 text-cyan-300 border border-slate-700'
-                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/35 text-[10px] font-medium text-cyan-300">
+                1:1
+              </span>
+            </div>
+          ) : (
+            <span className="text-slate-500">Matches upload</span>
+          )}
         </div>
 
         {/* Full-width Export Button + Filename Preview */}
